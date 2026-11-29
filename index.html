@@ -446,11 +446,14 @@
   .login-error{background:var(--danger-soft);color:#8A332A;padding:10px 14px;border-radius:8px;font-size:12.5px;margin-bottom:16px;display:none;}
   .login-error.show{display:block;}
   .login-field{margin-bottom:14px;}
+  .login-lien{text-align:center;font-size:13px;margin-top:16px;color:var(--text-muted);}
+  .login-lien a{color:var(--accent-dark, var(--accent));font-weight:600;cursor:pointer;text-decoration:underline;}
 
   /* ---------- BADGE UTILISATEUR (topbar) ---------- */
   .user-chip{display:flex;flex-direction:column;align-items:flex-end;line-height:1.3;margin-right:2px;}
   .user-chip .u-nom{font-weight:700;font-size:12.5px;}
   .user-chip .u-role{font-size:10.5px;color:var(--text-muted);text-transform:capitalize;}
+  .user-chip .u-commerce{font-size:10.5px;font-weight:700;color:var(--accent-dark, var(--accent));max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
   /* ---------- RÔLE CONSULTANT : lecture seule ---------- */
   /* Masque tous les boutons de création/modification/suppression/paiement.
@@ -671,8 +674,8 @@
 
 <!-- ============================================================
      ÉCRAN DE CONNEXION — affiché tant que l'utilisateur n'est pas
-     authentifié. Son contenu est généré par JS (login ou bootstrap
-     du premier compte administrateur selon l'état du backend).
+     authentifié. Son contenu est généré par JS (connexion, ou
+     « Créer mon commerce » pour un nouveau commerçant).
      ============================================================ -->
 <div class="login-screen" id="loginScreen">
   <div class="login-card" id="loginCard">
@@ -716,6 +719,7 @@
       </div>
       <div class="topbar-right">
         <div class="user-chip" onclick="ouvrirMonCompte()" title="Mon compte — changer mon mot de passe">
+          <span class="u-commerce" id="commerceNomTopbar"></span>
           <span class="u-nom" id="utilisateurNomTopbar"></span>
           <span class="u-role" id="utilisateurRoleTopbar"></span>
         </div>
@@ -1652,7 +1656,7 @@ function dessinerTableProduits(produits){
     <tr class="produit-detail-clickable" onclick="ouvrirDetailProduit('${p.id}')">
       <td>
         <strong>${echapperHtml(p.nom)}</strong>
-        <div class="cell-sub">${[p.categorie, p.marque, p.contenance].filter(Boolean).join(' · ') || '—'}</div>
+        <div class="cell-sub">${echapperHtml([p.categorie, p.marque, p.contenance].filter(Boolean).join(' · ') || '—')}</div>
       </td>
       <td>
         <span class="unit-chip">${svgIcon('bottle')}${formatNombre(p.stock_bouteilles)} bout.<span class="sep">·</span>${formatNombre(p.stock_paquets_complets)} paq.</span>
@@ -1683,7 +1687,7 @@ function ouvrirModalProduit(id){
     <div class="modal-head">
       <div>
         <h2>${produit ? 'Modifier le produit' : 'Nouveau produit'}</h2>
-        <div class="modal-sub">${produit ? produit.nom : "Les champs marqués d'un * sont obligatoires."}</div>
+        <div class="modal-sub">${produit ? echapperHtml(produit.nom) : "Les champs marqués d'un * sont obligatoires."}</div>
       </div>
       <button class="modal-close-btn" onclick="fermerModal()">${svgIcon('close')}</button>
     </div>
@@ -3294,7 +3298,7 @@ function ouvrirModalClientPage(id){
 
   ouvrirModal(`
     <div class="modal-head">
-      <div><h2>${client ? 'Modifier le client' : 'Nouveau client'}</h2><div class="modal-sub">${client ? client.nom : ''}</div></div>
+      <div><h2>${client ? 'Modifier le client' : 'Nouveau client'}</h2><div class="modal-sub">${client ? echapperHtml(client.nom) : ''}</div></div>
       <button class="modal-close-btn" onclick="fermerModal()">${svgIcon('close')}</button>
     </div>
     <form onsubmit="soumettreClientPage(event, ${client ? `'${client.id}'` : 'null'})">
@@ -3477,7 +3481,7 @@ function ouvrirModalFournisseurPage(id){
 
   ouvrirModal(`
     <div class="modal-head">
-      <div><h2>${fournisseur ? 'Modifier le fournisseur' : 'Nouveau fournisseur'}</h2><div class="modal-sub">${fournisseur ? fournisseur.nom : ''}</div></div>
+      <div><h2>${fournisseur ? 'Modifier le fournisseur' : 'Nouveau fournisseur'}</h2><div class="modal-sub">${fournisseur ? echapperHtml(fournisseur.nom) : ''}</div></div>
       <button class="modal-close-btn" onclick="fermerModal()">${svgIcon('close')}</button>
     </div>
     <form onsubmit="soumettreFournisseurPage(event, ${fournisseur ? `'${fournisseur.id}'` : 'null'})">
@@ -4549,6 +4553,11 @@ async function soumettreParametres(event){
     afficherParametresStatique(parametresCache);
     basculerModeEditionParametres(false);
     mettreAJourVariablesDevise(resultat);
+    // Le nom de l'entreprise est aussi le nom du commerce (en-tête de l'application).
+    if (utilisateurConnecte && utilisateurConnecte.commerce && resultat.nom_entreprise) {
+      utilisateurConnecte.commerce.nom = resultat.nom_entreprise;
+      afficherNomCommerce(resultat.nom_entreprise);
+    }
     rafraichirVueActive();
     afficherToast('Paramètres enregistrés.', 'success');
   } catch (err) {
@@ -5040,6 +5049,7 @@ function peutEcrire(){
 
 async function initialiserAuthentification(){
   const jetonSauvegarde = lireJetonSauvegarde();
+  let messageSuspension;
 
   if (jetonSauvegarde) {
     authToken = jetonSauvegarde;
@@ -5052,17 +5062,15 @@ async function initialiserAuthentification(){
       // Jeton expiré, invalide, ou compte désactivé entre-temps
       effacerJeton();
       authToken = null;
+      // Commerce suspendu : on explique pourquoi la connexion est refusée.
+      if (/suspendu/i.test(err.message || '')) messageSuspension = err.message;
     }
   }
 
-  try {
-    const reponse = await fetch(CONFIG.API_BASE_URL + '/auth/bootstrap-status');
-    const corps = await reponse.json();
-    if (corps.a_besoin_de_bootstrap) afficherEcranBootstrap();
-    else afficherEcranLogin();
-  } catch (err) {
-    afficherEcranLogin("Impossible de contacter le serveur. Vérifie CONFIG.API_BASE_URL et que le backend est en ligne.");
-  }
+  // Message laissé avant un rechargement (session expirée...).
+  let message = messageSuspension;
+  try { message = sessionStorage.getItem('jusstock_message_login') || message; sessionStorage.removeItem('jusstock_message_login'); } catch (e) {}
+  afficherEcranLogin(message);
 }
 
 function afficherEcranLogin(messageErreur){
@@ -5085,24 +5093,28 @@ function afficherEcranLogin(messageErreur){
       <label class="login-souvenir"><input type="checkbox" name="se_souvenir" ${seSouvenirPrecedent ? 'checked' : ''}>
         <span>Se souvenir de moi<em>Rester connecté 30 jours sur cet appareil</em></span></label>
       <button type="submit" class="btn btn-accent" style="width:100%;justify-content:center;margin-top:6px;">Se connecter</button>
-    </form>`;
+    </form>
+    <div class="login-lien">Pas encore de compte ? <a onclick="afficherEcranInscription()">Créer mon commerce</a></div>`;
 }
 
-function afficherEcranBootstrap(messageErreur){
+function afficherEcranInscription(messageErreur){
   document.getElementById('loginCard').innerHTML = `
     <div class="login-brand">
       <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l1 5.2a6 6 0 0 1-1.5 5.1L14 14v5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-5l-1.5-1.7A6 6 0 0 1 7 7.2L8 2Z"/><path d="M7.3 9h9.4"/></svg></div>
       <div class="name">JusStock</div>
     </div>
-    <div class="login-title">Bienvenue sur JusStock</div>
-    <div class="login-sub">Première utilisation — crée le compte administrateur</div>
-    <div class="login-error ${messageErreur ? 'show' : ''}">${messageErreur || ''}</div>
-    <form onsubmit="soumettreBootstrap(event)">
-      <div class="login-field"><label>Ton nom *</label><input type="text" name="nom" required autofocus></div>
-      <div class="login-field"><label>Email *</label><input type="email" name="email" required></div>
-      <div class="login-field"><label>Mot de passe * (8 caractères min.)</label><input type="password" name="mot_de_passe" minlength="8" required></div>
-      <button type="submit" class="btn btn-accent" style="width:100%;justify-content:center;margin-top:6px;">Créer le compte administrateur</button>
-    </form>`;
+    <div class="login-title">Créer mon commerce</div>
+    <div class="login-sub">Ton espace est privé : toi et ton équipe seulement</div>
+    <div class="login-error ${messageErreur ? 'show' : ''}">${echapperHtml(messageErreur || '')}</div>
+    <form onsubmit="soumettreInscription(event)">
+      <div class="login-field"><label>Nom du commerce *</label><input type="text" name="nom_commerce" maxlength="100" required autofocus placeholder="Ex : Boutique Gombe"></div>
+      <div class="login-field"><label>Ton nom *</label><input type="text" name="nom" maxlength="100" required autocomplete="name"></div>
+      <div class="login-field"><label>Email *</label><input type="email" name="email" required autocomplete="username"></div>
+      <div class="login-field"><label>Mot de passe * (8 caractères min., une lettre et un chiffre)</label><input type="password" name="mot_de_passe" minlength="8" maxlength="72" required autocomplete="new-password"></div>
+      <div class="login-field"><label>Devise principale</label><input type="text" name="devise" maxlength="8" value="FC" required></div>
+      <button type="submit" class="btn btn-accent" style="width:100%;justify-content:center;margin-top:6px;">Créer mon commerce</button>
+    </form>
+    <div class="login-lien">Déjà un compte ? <a onclick="afficherEcranLogin()">Se connecter</a></div>`;
 }
 
 async function soumettreLogin(event){
@@ -5134,22 +5146,22 @@ async function soumettreLogin(event){
   }
 }
 
-async function soumettreBootstrap(event){
+async function soumettreInscription(event){
   event.preventDefault();
   const donnees = new FormData(event.target);
   const bouton = event.target.querySelector('button[type="submit"]');
   bouton.disabled = true;
   try {
-    const reponse = await fetch(CONFIG.API_BASE_URL + '/auth/bootstrap-admin', {
+    const reponse = await fetch(CONFIG.API_BASE_URL + '/auth/inscription', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.fromEntries(donnees.entries())),
     });
-    const corps = await reponse.json();
-    if (!reponse.ok) throw new Error(corps.erreur || 'Erreur.');
+    const corps = await reponse.json().catch(() => ({}));
+    if (!reponse.ok) throw new Error(corps.erreur || 'Erreur lors de la création du commerce.');
     connecterUtilisateur(corps.token, corps.utilisateur, false);
   } catch (err) {
-    afficherEcranBootstrap(err.message);
+    afficherEcranInscription(err.message);
   }
 }
 
@@ -5160,11 +5172,20 @@ function connecterUtilisateur(token, utilisateur, seSouvenir){
   afficherAppApresConnexion();
 }
 
+// Nom du commerce dans l'en-tête et dans le titre de l'onglet (textContent :
+// jamais interprété comme du HTML).
+function afficherNomCommerce(nom){
+  const n = nom ? String(nom) : '';
+  document.getElementById('commerceNomTopbar').textContent = n;
+  document.title = n ? `${n} — JusStock` : 'JusStock';
+}
+
 // Affiche l'application (utilisé aussi bien après un login frais qu'après
 // une restauration de session depuis localStorage au chargement de la page).
 function afficherAppApresConnexion(){
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('appRoot').style.display = 'flex';
+  afficherNomCommerce(utilisateurConnecte.commerce && utilisateurConnecte.commerce.nom);
   document.getElementById('utilisateurNomTopbar').textContent = utilisateurConnecte.nom;
   document.getElementById('utilisateurRoleTopbar').textContent = LIBELLES_ROLES[utilisateurConnecte.role] || utilisateurConnecte.role;
   appliquerPermissionsUI();
@@ -5210,9 +5231,9 @@ function deconnecter(){
   authToken = null;
   utilisateurConnecte = null;
   effacerJeton();
-  document.getElementById('appRoot').style.display = 'none';
-  document.getElementById('loginScreen').style.display = 'flex';
-  initialiserAuthentification();
+  // Rechargement complet : plus aucune donnée du commerce précédent en
+  // mémoire quand quelqu'un d'autre se connecte sur le même appareil.
+  location.reload();
 }
 
 function gererExpirationSession(){
@@ -5220,9 +5241,8 @@ function gererExpirationSession(){
   authToken = null;
   utilisateurConnecte = null;
   effacerJeton();
-  document.getElementById('appRoot').style.display = 'none';
-  document.getElementById('loginScreen').style.display = 'flex';
-  afficherEcranLogin('Ta session a expiré. Merci de te reconnecter.');
+  try { sessionStorage.setItem('jusstock_message_login', 'Ta session a expiré. Merci de te reconnecter.'); } catch (e) {}
+  location.reload();
 }
 
 // Masque les menus auxquels le rôle connecté n'a pas accès côté backend
@@ -5479,7 +5499,7 @@ function badgeVariation(pct, suffixe){
 
 function blocTendance(t){
   if (!t || !t.fiable) {
-    return `<div class="banner" style="margin-bottom:16px;">${svgIcon('alert')}<div>${(t && t.message) || 'Données insuffisantes pour produire une estimation fiable.'}</div></div>`;
+    return `<div class="banner" style="margin-bottom:16px;">${svgIcon('alert')}<div>${echapperHtml((t && t.message) || 'Données insuffisantes pour produire une estimation fiable.')}</div></div>`;
   }
   return `<div class="panel" style="margin-bottom:16px;">
     <h3>Tendance de l'activité</h3>
@@ -5550,7 +5570,7 @@ async function afficherAnalyseSynthese(contenu){
         <div class="kpi-sub">estimation, non garantie</div></div>
       <div class="kpi-card"><div class="kpi-label">Estimation CA — prochain mois</div>
         <div class="kpi-value">${e.ca_prochain_mois === null ? '—' : formatMontant(e.ca_prochain_mois)}</div>
-        <div class="kpi-sub">${e.historique_suffisant ? 'estimation, non garantie' : e.message}</div></div>
+        <div class="kpi-sub">${e.historique_suffisant ? 'estimation, non garantie' : echapperHtml(e.message)}</div></div>
     </div>
 
     ${blocTendance(a.tendance)}
@@ -5633,13 +5653,13 @@ async function afficherAnalyseRythme(contenu, jours){
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
       <div class="panel"><h3>Produits qui partent vite</h3>
-        ${a.produits_rapides.length === 0 ? `<div class="empty-state">${a.note || 'Pas encore assez de ventes par produit pour classer.'}</div>` : `
+        ${a.produits_rapides.length === 0 ? `<div class="empty-state">${echapperHtml(a.note || 'Pas encore assez de ventes par produit pour classer.')}</div>` : `
         <div class="table-scroll"><table class="data-table"><tbody>
           ${a.produits_rapides.map(p => `<tr><td><strong>${lienProduit(p.id || p.produit_id, p.nom)}</strong></td><td class="mono">${p.vitesse_bouteilles_par_jour} bout./jour</td><td class="cell-sub">${formatNombre(p.quantite_vendue)} vendues</td></tr>`).join('')}
         </tbody></table></div>`}
       </div>
       <div class="panel"><h3>Produits qui partent lentement</h3>
-        ${a.produits_lents.length === 0 ? `<div class="empty-state">${a.note || 'Pas encore assez de ventes par produit pour classer.'}</div>` : `
+        ${a.produits_lents.length === 0 ? `<div class="empty-state">${echapperHtml(a.note || 'Pas encore assez de ventes par produit pour classer.')}</div>` : `
         <div class="table-scroll"><table class="data-table"><tbody>
           ${a.produits_lents.map(p => `<tr><td><strong>${lienProduit(p.id || p.produit_id, p.nom)}</strong></td><td class="mono">${p.vitesse_bouteilles_par_jour} bout./jour</td><td class="cell-sub">${formatNombre(p.quantite_vendue)} vendues</td></tr>`).join('')}
         </tbody></table></div>`}
@@ -5757,7 +5777,7 @@ async function afficherAnalysePrevisions(contenu, jours){
   contenu.innerHTML = `
     <div class="banner" style="margin-bottom:16px;">
       ${svgIcon('alert')}
-      <div>${a.avertissement}</div>
+      <div>${echapperHtml(a.avertissement)}</div>
     </div>
 
     ${!a.historique_suffisant ? `<div class="empty-state" style="margin-bottom:16px;">${echapperHtml(a.message)}</div>` : `
@@ -5810,7 +5830,7 @@ async function afficherAnalyseAnomalies(contenu, jours){
   if (a.nombre_anomalies === 0) {
     contenu.innerHTML = `<div class="empty-state">
       Aucune anomalie détectée sur les ${a.periode.jours} derniers jours.
-      ${a.note ? `<br><span style="opacity:.75">${a.note}</span>` : ''}
+      ${a.note ? `<br><span style="opacity:.75">${echapperHtml(a.note)}</span>` : ''}
     </div>`;
     return;
   }
@@ -5828,7 +5848,7 @@ async function afficherAnalyseAnomalies(contenu, jours){
   contenu.innerHTML = `
     <div class="subtitle" style="margin-bottom:12px;">
       ${a.nombre_anomalies} signal(aux) détecté(s) sur les ${a.periode.jours} derniers jours.
-      ${a.note ? `<br>${a.note}` : ''}
+      ${a.note ? `<br>${echapperHtml(a.note)}` : ''}
     </div>
     ${a.anomalies.map(an => `
       <div class="panel" style="margin-bottom:10px;border-left:3px solid ${COULEURS[an.severite]};">
