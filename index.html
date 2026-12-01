@@ -454,7 +454,15 @@
   .user-chip .u-nom{font-weight:700;font-size:12.5px;}
   .user-chip .u-role{font-size:10.5px;color:var(--text-muted);text-transform:capitalize;}
   /* ---------- Plateforme / abonnement / charges récurrentes ---------- */
-  .pf-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px;}
+  .pf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px;}
+  .pf-filtres{display:flex;gap:6px;flex-wrap:wrap;}
+  .pf-filtre{border:1px solid var(--border);background:var(--surface);border-radius:20px;padding:6px 14px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--text-muted);}
+  .pf-filtre.actif{background:var(--ink);color:#fff;border-color:var(--ink);}
+  .pf-section{margin-top:18px;padding-top:14px;border-top:1px solid var(--border);}
+  .pf-section h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.4px;color:var(--text-muted);}
+  .pf-equipe-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;flex-wrap:wrap;}
+  .pf-equipe-ligne + .pf-equipe-ligne{border-top:1px solid var(--border);}
+  .pf-test-bandeau{position:sticky;top:0;z-index:60;background:#FFF3D6;color:#7A4B00;border-bottom:1px solid #F0D28A;padding:8px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;flex-wrap:wrap;}
   .pf-kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;}
   .pf-kpi .l{font-size:11.5px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px;}
   .pf-kpi .v{font-size:22px;font-weight:700;margin-top:4px;font-family:var(--font-display);}
@@ -1193,15 +1201,27 @@
       <section class="view" id="view-plateforme">
         <div class="banner" id="plateformeAvertissement" style="display:none;margin-bottom:16px;"></div>
         <div class="pf-kpis" id="plateformeKpis"></div>
+        <div class="toolbar">
+          <div class="pf-filtres" id="plateformeFiltres">
+            <button class="pf-filtre actif" data-filtre="tous" onclick="filtrerPlateforme('tous')">Tous</button>
+            <button class="pf-filtre" data-filtre="actifs" onclick="filtrerPlateforme('actifs')">Actifs</button>
+            <button class="pf-filtre" data-filtre="inactifs" onclick="filtrerPlateforme('inactifs')">Inactifs / échus</button>
+            <button class="pf-filtre" data-filtre="tests" onclick="filtrerPlateforme('tests')">Tests</button>
+          </div>
+          <button class="btn btn-accent" onclick="ouvrirModalNouveauCommerce()">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            Nouveau commerce
+          </button>
+        </div>
         <div class="table-panel">
           <div class="table-scroll">
             <table class="data-table">
-              <thead><tr><th>Commerce</th><th>Créé le</th><th>Équipe</th><th>Ventes (30 j)</th><th>Dernière connexion</th><th>Stock</th><th>Abonnement</th><th></th></tr></thead>
-              <tbody id="corpsTablePlateforme"><tr><td colspan="8" class="empty-state">Chargement…</td></tr></tbody>
+              <thead><tr><th>Commerce</th><th>Créé le</th><th>Équipe</th><th>Activité</th><th>Abonnement</th><th></th></tr></thead>
+              <tbody id="corpsTablePlateforme"><tr><td colspan="6" class="empty-state">Chargement…</td></tr></tbody>
             </table>
           </div>
         </div>
-        <div class="hint" style="margin-top:10px;">Tu vois uniquement des indicateurs : jamais le détail des ventes, produits ou clients d'un commerce.</div>
+        <div class="hint" style="margin-top:10px;">Tu vois uniquement des indicateurs : jamais le détail des ventes, produits ou clients d'un commerce. Les commerces « test » ne comptent pas dans les revenus.</div>
       </section>
       <section class="view" id="view-parametres">
         <div class="panel" style="max-width:680px;">
@@ -3838,6 +3858,13 @@ function statutAbonnementPlateforme(c){
 }
 
 let commercesPlateforme = [];
+let filtrePlateforme = 'tous';
+
+function joursAvantEcheance(texte){
+  if (!texte) return null;
+  const auj = new Date(); auj.setHours(0, 0, 0, 0);
+  return Math.round((new Date(String(texte).slice(0, 10) + 'T00:00:00') - auj) / 86400000);
+}
 
 async function chargerPlateforme(){
   const corps = document.getElementById('corpsTablePlateforme');
@@ -3847,36 +3874,59 @@ async function chargerPlateforme(){
     const r = d.resume;
     const revenu = Object.entries(r.revenu_mensuel_attendu || {}).map(([dev, m]) => `${formatNombre(m)} ${dev}`).join(' + ') || '0';
     document.getElementById('plateformeKpis').innerHTML = `
-      <div class="pf-kpi"><div class="l">Commerces</div><div class="v">${formatNombre(r.nb_commerces)}</div><div class="s">${formatNombre(r.nb_utilisateurs)} utilisateur(s) au total</div></div>
+      <div class="pf-kpi"><div class="l">Commerces</div><div class="v">${formatNombre(r.nb_commerces)}</div><div class="s">${formatNombre(r.nb_utilisateurs)} utilisateur(s) · ${formatNombre(r.nb_nouveaux_30j)} nouveau(x) en 30 j</div></div>
       <div class="pf-kpi"><div class="l">Abonnements actifs</div><div class="v">${formatNombre(r.nb_abonnements_actifs)}</div><div class="s">${formatNombre(r.nb_abonnements_inactifs)} inactif(s) ou échu(s)</div></div>
-      <div class="pf-kpi"><div class="l">Revenu mensuel attendu</div><div class="v">${echapperHtml(revenu)}</div><div class="s">abonnements actifs</div></div>
-      <div class="pf-kpi"><div class="l">Ventes (30 j)</div><div class="v">${formatNombre(d.commerces.reduce((a, c) => a + c.nb_ventes_30j, 0))}</div><div class="s">tous commerces confondus</div></div>`;
-    if (d.commerces.length === 0) {
-      corps.innerHTML = '<tr><td colspan="8" class="empty-state">Aucun commerce.</td></tr>';
-      return;
-    }
-    corps.innerHTML = d.commerces.map((c) => {
-      const st = statutAbonnementPlateforme(c);
-      return `<tr>
-        <td><strong>${echapperHtml(c.nom)}</strong><div class="cell-sub">${echapperHtml(c.responsable_nom || '—')} · ${echapperHtml(c.responsable_email || '—')}</div></td>
-        <td class="mono">${echapperHtml(new Date(c.created_at).toLocaleDateString('fr-FR'))}</td>
-        <td class="mono">${formatNombre(c.nb_utilisateurs_actifs)} / ${formatNombre(c.nb_utilisateurs)}</td>
-        <td><span class="mono">${formatNombre(c.nb_ventes_30j)}</span><div class="cell-sub">${formatMontant(c.ca_30j)}</div></td>
-        <td class="cell-sub">${c.derniere_connexion ? echapperHtml(new Date(c.derniere_connexion).toLocaleString('fr-FR')) : 'jamais'}</td>
-        <td><span class="badge neutral">${echapperHtml((c.methode_valorisation || 'cmp').toUpperCase())}</span></td>
-        <td><span class="badge ${st.classe}">${st.texte}</span>
-            <div class="cell-sub">${echapperHtml(formatNombre(c.abonnement_prix))} ${echapperHtml(c.abonnement_devise)}${c.abonnement_expire_le ? ' · jusqu\'au ' + echapperHtml(formaterDateTexte(c.abonnement_expire_le)) : ''}</div></td>
-        <td><div class="pf-actions">
-          ${c.abonnement_actif
-            ? `<button class="btn" style="color:var(--danger);border-color:var(--danger);" onclick="basculerAbonnement('${c.id}', false)">Désactiver</button>`
-            : `<button class="btn btn-accent" onclick="basculerAbonnement('${c.id}', true)">Activer</button>`}
-          <button class="btn" onclick="ouvrirModalAbonnement('${c.id}')">Modifier</button>
-        </div></td>
-      </tr>`;
-    }).join('');
+      <div class="pf-kpi"><div class="l">Revenu mensuel attendu</div><div class="v">${echapperHtml(revenu)}</div><div class="s">abonnements actifs, hors tests</div></div>
+      <div class="pf-kpi"><div class="l">À renouveler (7 j)</div><div class="v">${formatNombre(r.nb_expirent_bientot)}</div><div class="s">abonnement(s) qui se terminent</div></div>
+      <div class="pf-kpi"><div class="l">Ventes (30 j)</div><div class="v">${formatNombre(r.nb_ventes_30j)}</div><div class="s">tous commerces réels</div></div>
+      <div class="pf-kpi"><div class="l">Commerces de test</div><div class="v">${formatNombre(r.nb_tests)}</div><div class="s">hors revenus</div></div>`;
+    dessinerPlateforme();
   } catch (err) {
-    corps.innerHTML = `<tr><td colspan="8" class="empty-state">Impossible de charger les commerces (${echapperHtml(err.message)}).</td></tr>`;
+    corps.innerHTML = `<tr><td colspan="6" class="empty-state">Impossible de charger les commerces (${echapperHtml(err.message)}).</td></tr>`;
   }
+}
+
+function filtrerPlateforme(f){
+  filtrePlateforme = f;
+  document.querySelectorAll('#plateformeFiltres .pf-filtre').forEach((b) => b.classList.toggle('actif', b.dataset.filtre === f));
+  dessinerPlateforme();
+}
+
+function dessinerPlateforme(){
+  const corps = document.getElementById('corpsTablePlateforme');
+  const liste = commercesPlateforme.filter((c) => {
+    if (filtrePlateforme === 'tests') return c.est_test;
+    if (filtrePlateforme === 'actifs') return !c.est_test && c.acces_actif;
+    if (filtrePlateforme === 'inactifs') return !c.est_test && !c.acces_actif;
+    return true;
+  });
+  if (liste.length === 0) {
+    corps.innerHTML = '<tr><td colspan="6" class="empty-state">Aucun commerce dans cette catégorie.</td></tr>';
+    return;
+  }
+  corps.innerHTML = liste.map((c) => {
+    const st = statutAbonnementPlateforme(c);
+    const jours = joursAvantEcheance(c.abonnement_expire_le);
+    const alerteEcheance = c.acces_actif && jours !== null && jours <= 7
+      ? ` <span class="badge alerte">${jours <= 0 ? "expire aujourd'hui" : `expire dans ${jours} j`}</span>` : '';
+    return `<tr>
+      <td><strong>${echapperHtml(c.nom)}</strong>${c.est_test ? ' <span class="badge info">TEST</span>' : ''}
+        <div class="cell-sub">${echapperHtml(c.responsable_nom || '—')} · ${echapperHtml(c.responsable_email || '—')}</div>
+        ${c.notes_admin ? `<div class="cell-sub" style="font-style:italic;">${echapperHtml(c.notes_admin)}</div>` : ''}</td>
+      <td class="mono">${echapperHtml(new Date(c.created_at).toLocaleDateString('fr-FR'))}</td>
+      <td class="mono">${formatNombre(c.nb_utilisateurs_actifs)} / ${formatNombre(c.nb_utilisateurs)}</td>
+      <td><span class="mono">${formatNombre(c.nb_ventes_30j)} vente(s)</span> · ${formatMontant(c.ca_30j)}
+        <div class="cell-sub">${formatNombre(c.nb_produits)} produit(s) · ${(c.methode_valorisation || 'cmp').toUpperCase()} · ${c.derniere_connexion ? 'vu ' + echapperHtml(new Date(c.derniere_connexion).toLocaleDateString('fr-FR')) : 'jamais connecté'}</div></td>
+      <td><span class="badge ${st.classe}">${st.texte}</span>${alerteEcheance}
+        <div class="cell-sub">${echapperHtml(formatNombre(c.abonnement_prix))} ${echapperHtml(c.abonnement_devise)}${c.abonnement_expire_le ? ' · jusqu\'au ' + echapperHtml(formaterDateTexte(c.abonnement_expire_le)) : ''}</div></td>
+      <td><div class="pf-actions">
+        ${c.abonnement_actif
+          ? `<button class="btn" style="color:var(--danger);border-color:var(--danger);" onclick="basculerAbonnement('${c.id}', false)">Désactiver</button>`
+          : `<button class="btn btn-accent" onclick="basculerAbonnement('${c.id}', true)">Activer</button>`}
+        <button class="btn" onclick="ouvrirDetailCommerce('${c.id}')">Détails</button>
+      </div></td>
+    </tr>`;
+  }).join('');
 }
 
 async function basculerAbonnement(id, actif){
@@ -3914,7 +3964,7 @@ function ouvrirModalAbonnement(id){
           <div class="hint">Vide = sans échéance. Le dernier jour est inclus ; le lendemain l'accès se ferme tout seul.</div></div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn" onclick="fermerModal()">Annuler</button>
+        <button type="button" class="btn" onclick="ouvrirDetailCommerce('${c.id}')">Retour</button>
         <button type="submit" class="btn btn-accent">Enregistrer</button>
       </div>
     </form>`);
@@ -3932,11 +3982,215 @@ async function soumettreAbonnement(event, id){
       prix: d.get('prix') === '' ? undefined : Number(d.get('prix')),
     });
     afficherToast('Abonnement enregistré.', 'success');
+    await chargerPlateforme();
+    ouvrirDetailCommerce(id);
+  } catch (err) {
+    afficherToast(err.message, 'error');
+    bouton.disabled = false;
+  }
+}
+
+// ---------- Nouveau commerce ----------
+function ouvrirModalNouveauCommerce(){
+  ouvrirModal(`
+    <div class="modal-head">
+      <div><h2>Nouveau commerce</h2><div class="modal-sub">Crée l'espace et son administrateur. Un mot de passe provisoire est généré si tu n'en saisis pas.</div></div>
+      <button class="modal-close-btn" onclick="fermerModal()">${svgIcon('close')}</button>
+    </div>
+    <form onsubmit="soumettreNouveauCommerce(event)">
+      <div class="form-grid">
+        <div class="form-group full"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="est_test" style="width:auto;"> <strong>Commerce de test</strong> (pour essayer l'application : hors revenus, ouvrable d'un clic, supprimable)</label></div>
+        <div class="form-group full"><label>Nom du commerce *</label><input type="text" name="nom_commerce" maxlength="100" required autofocus placeholder="Ex : Boutique Gombe"></div>
+        <div class="form-group"><label>Nom de l'administrateur *</label><input type="text" name="nom" maxlength="100" required></div>
+        <div class="form-group"><label>Email de l'administrateur *</label><input type="email" name="email" required></div>
+        <div class="form-group"><label>Mot de passe (facultatif)</label><input type="text" name="mot_de_passe" minlength="8" maxlength="72" placeholder="Vide = généré automatiquement" autocomplete="off"></div>
+        <div class="form-group"><label>Devise principale</label><input type="text" name="devise" maxlength="8" value="FC"></div>
+        <div class="form-group full"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="abonnement_actif" checked style="width:auto;"> Abonnement actif dès la création</label></div>
+        <div class="form-group"><label>Prix par mois (USD)</label><input type="number" name="prix" min="0" step="0.01" value="20"></div>
+        <div class="form-group"><label>Échéance (facultative)</label><input type="date" name="expire_le"></div>
+        <div class="form-group full"><label>Notes (visibles de toi seul)</label><input type="text" name="notes" maxlength="1000" placeholder="Ex : rencontré au marché, paie en mobile money"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="fermerModal()">Annuler</button>
+        <button type="submit" class="btn btn-accent">Créer le commerce</button>
+      </div>
+    </form>`);
+}
+
+async function soumettreNouveauCommerce(event){
+  event.preventDefault();
+  const d = new FormData(event.target);
+  const payload = {
+    nom_commerce: d.get('nom_commerce'), nom: d.get('nom'), email: d.get('email'), devise: d.get('devise') || 'FC',
+    est_test: d.get('est_test') === 'on', abonnement_actif: d.get('abonnement_actif') === 'on',
+    prix: d.get('prix') === '' ? undefined : Number(d.get('prix')), expire_le: d.get('expire_le') || null, notes: d.get('notes') || undefined,
+  };
+  if (d.get('mot_de_passe')) payload.mot_de_passe = d.get('mot_de_passe');
+  const bouton = event.target.querySelector('button[type="submit"]');
+  bouton.disabled = true;
+  try {
+    const r = await appelApiEcriture('/admin/commerces', 'POST', payload);
+    afficherToast(`Commerce « ${r.commerce.nom} » créé.`, 'success');
+    chargerPlateforme();
+    if (r.identifiants.mot_de_passe) {
+      afficherIdentifiants(`Commerce créé : ${r.commerce.nom}`, r.identifiants.email, r.identifiants.mot_de_passe, r.identifiants.doit_changer_mot_de_passe);
+    } else {
+      fermerModal();
+    }
+  } catch (err) {
+    afficherToast(err.message, 'error');
+    bouton.disabled = false;
+  }
+}
+
+// ---------- Détails d'un commerce ----------
+const LIBELLES_ROLES_PF = { administrateur: 'Administrateur', manager: 'Manager', gerante: 'Gérante', consultant: 'Consultant' };
+
+async function ouvrirDetailCommerce(id){
+  const c = commercesPlateforme.find((x) => x.id === id);
+  if (!c) return;
+  let equipe = [];
+  try { equipe = await appelApi(`/admin/commerces/${id}/utilisateurs`); } catch (err) { afficherToast(err.message, 'error'); }
+  const st = statutAbonnementPlateforme(c);
+  ouvrirModal(`
+    <div class="modal-head">
+      <div><h2>${echapperHtml(c.nom)} ${c.est_test ? '<span class="badge info">TEST</span>' : ''}</h2>
+        <div class="modal-sub">Créé le ${echapperHtml(new Date(c.created_at).toLocaleDateString('fr-FR'))} · ${echapperHtml(c.slug)} · devise ${echapperHtml(c.abonnement_devise)}</div></div>
+      <button class="modal-close-btn" onclick="fermerModal()">${svgIcon('close')}</button>
+    </div>
+    <div class="detail-grid">
+      <div><div class="dg-label">Abonnement</div><div class="dg-value"><span class="badge ${st.classe}">${st.texte}</span> ${echapperHtml(formatNombre(c.abonnement_prix))} ${echapperHtml(c.abonnement_devise)} / mois</div></div>
+      <div><div class="dg-label">Échéance</div><div class="dg-value">${c.abonnement_expire_le ? echapperHtml(formaterDateTexte(c.abonnement_expire_le)) : 'Sans échéance'}</div></div>
+      <div><div class="dg-label">Ventes (30 j)</div><div class="dg-value">${formatNombre(c.nb_ventes_30j)} · ${formatMontant(c.ca_30j)}</div></div>
+      <div><div class="dg-label">Ventes (total)</div><div class="dg-value">${formatNombre(c.nb_ventes_total)}${c.derniere_vente ? ' · dernière le ' + echapperHtml(new Date(c.derniere_vente).toLocaleDateString('fr-FR')) : ''}</div></div>
+      <div><div class="dg-label">Produits</div><div class="dg-value">${formatNombre(c.nb_produits)}</div></div>
+      <div><div class="dg-label">Valorisation du stock</div><div class="dg-value">${echapperHtml((c.methode_valorisation || 'cmp').toUpperCase())}</div></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+      ${c.abonnement_actif
+        ? `<button class="btn" style="color:var(--danger);border-color:var(--danger);" onclick="basculerAbonnement('${c.id}', false)">Désactiver l'abonnement</button>`
+        : `<button class="btn btn-accent" onclick="basculerAbonnement('${c.id}', true)">Activer l'abonnement</button>`}
+      <button class="btn" onclick="ouvrirModalAbonnement('${c.id}')">Échéance et prix</button>
+    </div>
+
+    <div class="pf-section">
+      <h4>Équipe (${equipe.length})</h4>
+      ${equipe.length === 0 ? '<div class="cell-sub">Aucun utilisateur.</div>' : equipe.map((u) => `
+        <div class="pf-equipe-ligne">
+          <div><strong>${echapperHtml(u.nom)}</strong> <span class="badge neutral">${echapperHtml(LIBELLES_ROLES_PF[u.role] || u.role)}</span>${u.actif ? '' : ' <span class="badge alerte">désactivé</span>'}
+            <div class="cell-sub">${echapperHtml(u.email)} · ${u.derniere_connexion ? 'vu le ' + echapperHtml(new Date(u.derniere_connexion).toLocaleDateString('fr-FR')) : 'jamais connecté'}</div></div>
+          ${u.super_admin ? '<span class="cell-sub">compte plateforme</span>' : `<button class="btn" onclick="reinitialiserAccesCommerce('${c.id}', '${u.id}')">Réinitialiser l'accès</button>`}
+        </div>`).join('')}
+      <div class="hint" style="margin-top:6px;">« Réinitialiser l'accès » génère un nouveau mot de passe provisoire (affiché une seule fois) et déconnecte la personne.</div>
+    </div>
+
+    <div class="pf-section">
+      <h4>Informations</h4>
+      <form onsubmit="soumettreInfosCommerce(event, '${c.id}')">
+        <div class="form-grid">
+          <div class="form-group full"><label>Nom du commerce</label><input type="text" name="nom" maxlength="100" required value="${echapperHtml(c.nom)}"></div>
+          <div class="form-group full"><label>Notes (visibles de toi seul)</label><textarea name="notes" rows="2" maxlength="1000" style="width:100%;">${echapperHtml(c.notes_admin || '')}</textarea></div>
+          ${c.id === '00000000-0000-4000-8000-000000000001' ? '' : `<div class="form-group full"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="est_test" ${c.est_test ? 'checked' : ''} style="width:auto;"> Commerce de test (hors revenus, ouvrable, supprimable)</label></div>`}
+        </div>
+        <div class="modal-actions" style="justify-content:flex-start;"><button type="submit" class="btn btn-accent">Enregistrer</button></div>
+      </form>
+    </div>
+
+    ${c.est_test ? `
+    <div class="pf-section">
+      <h4>Commerce de test</h4>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-accent" onclick="ouvrirCommerceTest('${c.id}')">Ouvrir ce commerce (comme un client)</button>
+        <button class="btn" style="color:var(--danger);border-color:var(--danger);" onclick="supprimerCommerceTest('${c.id}')">Supprimer définitivement</button>
+      </div>
+      <div class="hint" style="margin-top:6px;">« Ouvrir » te connecte à ce commerce de test ; un bandeau te permet de revenir ici. La suppression efface le commerce et toutes ses données.</div>
+    </div>` : ''}
+  `);
+  document.getElementById('modalPanel').classList.add('modal-large');
+}
+
+async function soumettreInfosCommerce(event, id){
+  event.preventDefault();
+  const d = new FormData(event.target);
+  const payload = { nom: d.get('nom'), notes: d.get('notes') || '' };
+  if (event.target.elements.est_test) payload.est_test = d.get('est_test') === 'on';
+  const bouton = event.target.querySelector('button[type="submit"]');
+  bouton.disabled = true;
+  try {
+    await appelApiEcriture(`/admin/commerces/${id}`, 'PUT', payload);
+    afficherToast('Commerce mis à jour.', 'success');
+    await chargerPlateforme();
+    ouvrirDetailCommerce(id);
+  } catch (err) {
+    afficherToast(err.message, 'error');
+    bouton.disabled = false;
+  }
+}
+
+async function reinitialiserAccesCommerce(id, utilisateurId){
+  if (!confirm("Générer un nouveau mot de passe provisoire pour cette personne ? Elle sera déconnectée immédiatement.")) return;
+  try {
+    const r = await appelApiEcriture(`/admin/commerces/${id}/reinitialiser-acces`, 'POST', { utilisateur_id: utilisateurId });
+    afficherIdentifiants(`Accès réinitialisé : ${r.utilisateur.nom}`, r.utilisateur.email, r.mot_de_passe, true);
+  } catch (err) {
+    afficherToast(err.message, 'error');
+  }
+}
+
+// ---------- Commerce de test : ouvrir / revenir / supprimer ----------
+const CLE_RETOUR_PROPRIETAIRE = 'jusstock_retour_proprietaire';
+
+async function ouvrirCommerceTest(id){
+  try {
+    const r = await appelApiEcriture(`/admin/commerces/${id}/ouvrir-test`, 'POST', {});
+    // On garde la session du propriétaire pour y revenir en un clic.
+    const souvenir = (() => { try { return !!localStorage.getItem(CLE_STOCKAGE_JETON); } catch (e) { return false; } })();
+    sessionStorage.setItem(CLE_RETOUR_PROPRIETAIRE, JSON.stringify({ token: authToken, souvenir, commerce: r.commerce.nom }));
+    sessionStorage.setItem('jusstock_vue_initiale', 'dashboard');
+    enregistrerJeton(r.token, false);
+    location.reload();
+  } catch (err) {
+    afficherToast(err.message, 'error');
+  }
+}
+
+function revenirEspacePlateforme(){
+  try {
+    const m = JSON.parse(sessionStorage.getItem(CLE_RETOUR_PROPRIETAIRE) || 'null');
+    sessionStorage.removeItem(CLE_RETOUR_PROPRIETAIRE);
+    if (m && m.token) {
+      enregistrerJeton(m.token, !!m.souvenir);
+      sessionStorage.setItem('jusstock_vue_initiale', 'plateforme');
+    }
+  } catch (e) { /* session de retour illisible : reconnexion normale */ }
+  location.reload();
+}
+
+function afficherBandeauCommerceTest(){
+  let m = null;
+  try { m = JSON.parse(sessionStorage.getItem(CLE_RETOUR_PROPRIETAIRE) || 'null'); } catch (e) {}
+  if (!m || document.getElementById('bandeauTest')) return;
+  const b = document.createElement('div');
+  b.id = 'bandeauTest';
+  b.className = 'pf-test-bandeau';
+  b.innerHTML = `<span>Tu es dans le commerce de TEST « ${echapperHtml(m.commerce || '')} » — tout ce que tu fais ici reste dans ce commerce.</span>
+    <button type="button" class="btn" onclick="revenirEspacePlateforme()">Revenir à mon espace Plateforme</button>`;
+  const main = document.querySelector('.main');
+  main.insertBefore(b, main.firstChild);
+}
+
+async function supprimerCommerceTest(id){
+  const c = commercesPlateforme.find((x) => x.id === id);
+  if (!c) return;
+  const saisie = prompt(`Suppression DÉFINITIVE du commerce de test « ${c.nom} » et de toutes ses données.\n\nPour confirmer, tape exactement son nom :`);
+  if (saisie === null) return;
+  try {
+    await appelApiEcriture(`/admin/commerces/${id}/supprimer`, 'POST', { confirmation: saisie });
+    afficherToast('Commerce de test supprimé.', 'success');
     fermerModal();
     chargerPlateforme();
   } catch (err) {
     afficherToast(err.message, 'error');
-    bouton.disabled = false;
   }
 }
 
@@ -5716,7 +5970,12 @@ function afficherAppApresConnexion(){
   }
   chargerParametresDevise();
   // Raccourcis de l'icône (?vue=ventes, ?vue=stock…) : ouvre directement le bon menu.
-  const vueDemandee = new URLSearchParams(location.search).get('vue');
+  let vueDemandee = new URLSearchParams(location.search).get('vue');
+  try {
+    const initiale = sessionStorage.getItem('jusstock_vue_initiale');
+    if (initiale) { vueDemandee = initiale; sessionStorage.removeItem('jusstock_vue_initiale'); }
+  } catch (e) {}
+  afficherBandeauCommerceTest();
   const vueVisible = vueDemandee && NAV_ITEMS.some(n => n.id === vueDemandee)
     && document.querySelector(`.nav-item[data-view="${vueDemandee}"]`)?.style.display !== 'none';
   afficherVue(vueVisible ? vueDemandee : 'dashboard');
@@ -5751,6 +6010,7 @@ function deconnecter(){
   authToken = null;
   utilisateurConnecte = null;
   effacerJeton();
+  try { sessionStorage.removeItem(CLE_RETOUR_PROPRIETAIRE); } catch (e) {}
   // Rechargement complet : plus aucune donnée du commerce précédent en
   // mémoire quand quelqu'un d'autre se connecte sur le même appareil.
   location.reload();
@@ -5761,7 +6021,7 @@ function gererExpirationSession(){
   authToken = null;
   utilisateurConnecte = null;
   effacerJeton();
-  try { sessionStorage.setItem('jusstock_message_login', 'Ta session a expiré. Merci de te reconnecter.'); } catch (e) {}
+  try { sessionStorage.removeItem(CLE_RETOUR_PROPRIETAIRE); sessionStorage.setItem('jusstock_message_login', 'Ta session a expiré. Merci de te reconnecter.'); } catch (e) {}
   location.reload();
 }
 
